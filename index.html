@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Outcry — Trading Academy</title>
+  <meta name="description" content="Learn to analyze and trade stocks, from market fundamentals to advanced risk management — by analyzing real companies, not just reading theory." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Newsreader:ital,opt@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ticker tape: shows your live academy stats, styled like a market tape -->
+  <div class="tape" id="tape"><div class="tape-track" id="tapeTrack"></div></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">OO</span>
+        <span class="brand-name">Open Outcry</span>
+        <span class="brand-sub">Trading Academy</span>
+      </div>
+      <nav class="nav" id="nav">
+        <button class="nav-btn active" data-view="dashboard">Dashboard</button>
+        <button class="nav-btn" data-view="curriculum">Curriculum</button>
+        <button class="nav-btn" data-view="analyze">Analyze</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="view" id="view-dashboard"></section>
+    <section class="view" id="view-curriculum" hidden></section>
+    <section class="view" id="view-lesson" hidden></section>
+    <section class="view" id="view-analyze" hidden></section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-inner">
+      <span>OPEN OUTCRY · TRADING ACADEMY</span>
+      <span>EDUCATIONAL ONLY — NOT INVESTMENT ADVICE</span>
+    </div>
+  </footer>
+
+  <script src="content.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

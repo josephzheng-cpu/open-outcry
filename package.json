@@ -1,0 +1,10 @@
+{
+  "name": "open-outcry-academy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Open Outcry — an interactive stock trading academy",
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
+}
