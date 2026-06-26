@@ -1,51 +1,52 @@
 # Deploying Open Outcry to Vercel
 
-The app is built, tested, and ready. It just needs to be pushed to Vercel from your
-machine (this sandbox can't reach Vercel's servers, so the final command runs on your end).
+The app is built and tested. It needs to be pushed to Vercel from your side.
+Easiest path is the GitHub import you're already set up for — no Terminal required.
 
-## Fastest path — Vercel CLI (about 60 seconds)
+## Deploy (GitHub import — no Terminal)
 
-```bash
-# 1. unzip, then cd into the folder
-cd open-outcry
+1. Unzip `open-outcry.zip`.
+2. github.com -> + -> New repository -> name it `open-outcry` -> Create.
+3. Upload the top-level files (index.html, app.js, content.js, dictionary.js,
+   chart.js, terms.js, styles.css, package.json, vercel.json) -> Commit.
+4. Add file -> Create new file, type `api/analyze.js` as the name, paste the
+   contents of that file, commit. Repeat for `api/stock.js`.
+   (The `/` in the filename makes GitHub create the `api` folder.)
+5. Vercel -> Add New... -> Project -> import the repo -> Deploy.
 
-# 2. install the CLI if you don't have it
-npm i -g vercel
+## Environment variables (both optional — the app works without them)
 
-# 3. deploy (it will ask you to log in / link a project the first time)
-vercel deploy --prod
-```
+The app is fully usable with NO keys: the chart shows clearly-labeled SAMPLE data,
+and the dictionary + interactive terms all work. Add keys to unlock live data and AI.
 
-That returns your live URL.
+- GROQ_API_KEY  -> the written AI stock breakdown. Get a NEW key at console.groq.com
+- STOCK_API_KEY -> live candles on the chart (Twelve Data). Free tier at twelvedata.com
 
-## Turn on the AI stock analyzer (one env var)
+Add them under Project -> Settings -> Environment Variables, then redeploy.
+Without GROQ_API_KEY the Analyze page still shows the live chart and a note.
+Without STOCK_API_KEY the chart shows sample data marked "SAMPLE DATA".
 
-The "Analyze a stock" feature calls Groq from a serverless function. Until you set the
-key, that page shows a friendly "not configured yet" message — the rest of the academy
-works regardless.
+## What's in this version
 
-```bash
-# paste your key when prompted, choose Production (and Preview if you like)
-vercel env add GROQ_API_KEY
+- Interactive candlestick chart: 1D-Max timeframes, zoom/pan, hover OHLC+volume
+  tooltip, toggles for MA, EMA, VWAP, Bollinger, Volume, RSI, MACD.
+- Every financial term in the AI breakdown and the lessons is clickable - a side
+  panel gives the definition, why it matters, an example on the current stock, a
+  "show on chart" button where it applies, and a link to the lesson that teaches it.
+- A searchable 144-term vocabulary dictionary (filter by difficulty or your own
+  vocab), each term mapped to its lesson.
+- Personal vocabulary tracking: terms you meet before learning them are marked
+  "new" and saved to your vocab list.
 
-# re-deploy so the function picks it up
-vercel deploy --prod
-```
+## Deferred until a data key is connected
 
-Or do it in the dashboard: **Project → Settings → Environment Variables → Add**
-`GROQ_API_KEY`, then redeploy.
+Event markers on the chart - earnings dates, news, analyst upgrades/downgrades,
+insider/institutional activity. The hook is built (addEventMarkers); it needs a
+data source that supplies those events. Once STOCK_API_KEY is in, that's a small
+add, not a rebuild.
 
-## Alternative — drag & drop / Git import
+## Security reminder
 
-- **Git:** push this folder to a GitHub repo, then "Import Project" at vercel.com/new.
-  Add `GROQ_API_KEY` under Environment Variables during setup.
-- The static drag-and-drop uploader at vercel.com/new also works, but the CLI is the
-  most reliable way to include the `/api` serverless function.
-
-## Important about the key
-
-Use a **fresh** Groq key, not the one you pasted into chat — that one is now in the
-conversation history and should be treated as compromised. Revoke it at
-console.groq.com. Also note the `/api/analyze` endpoint is public once deployed, so
-anyone who finds the URL could trigger Groq usage on your key; a key with usage limits
-is wise.
+Use a FRESH Groq key - the one pasted in chat earlier is compromised; revoke it at
+console.groq.com. Both API endpoints are public once deployed, so keys with usage
+limits protect you from someone else burning your credits.

@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
-  "functions": { "api/analyze.js": { "maxDuration": 30 } }
+  "functions": {
+    "api/analyze.js": { "maxDuration": 30 },
+    "api/stock.js": { "maxDuration": 15 }
+  }
 }

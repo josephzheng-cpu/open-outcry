@@ -11,7 +11,7 @@
   /* ---------- state ---------- */
   const defaultState = () => ({
     v: 1, completed: {}, best: {}, analyses: 0,
-    streak: { count: 0, last: null }, perfect: false
+    streak: { count: 0, last: null }, perfect: false, vocab: {}
   });
 
   function load() {
@@ -65,7 +65,8 @@
   const TIERS = [{ name: "Beginner", levels: [1, 2] }, { name: "Intermediate", levels: [3, 4] }, { name: "Advanced", levels: [5, 6] }];
 
   /* ---------- routing ---------- */
-  const views = { dashboard: $("#view-dashboard"), curriculum: $("#view-curriculum"), lesson: $("#view-lesson"), analyze: $("#view-analyze") };
+  let currentChart = null;
+  const views = { dashboard: $("#view-dashboard"), curriculum: $("#view-curriculum"), lesson: $("#view-lesson"), analyze: $("#view-analyze"), dictionary: $("#view-dictionary") };
   function show(view) {
     Object.entries(views).forEach(([k, el]) => { el.hidden = k !== view; });
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view || (view === "lesson" && b.dataset.view === "curriculum")));
@@ -76,8 +77,19 @@
     if (v === "dashboard") renderDashboard();
     if (v === "curriculum") renderCurriculum();
     if (v === "analyze") renderAnalyze();
+    if (v === "dictionary") renderDictionary();
     show(v);
   }));
+
+  /* ---------- interactive-term hooks ---------- */
+  if (window.OOTerms) {
+    window.OOTerms.setHooks({
+      isLessonDone: id => !!state.completed[id],
+      recordVocab: (term, lesson) => { if (!state.vocab[term]) { state.vocab[term] = { lesson, ts: Date.now() }; save(); } },
+      gotoLesson: id => { openLesson(id); },
+      getChart: () => currentChart
+    });
+  }
 
   /* ---------- ticker tape (academy stats) ---------- */
   function renderTape() {
@@ -304,6 +316,10 @@
     mountQuizIntro(l);
     show("lesson");
     renderTape();
+    if (window.OOTerms) {
+      const body = views.lesson.querySelector(".reader-body");
+      if (body) window.OOTerms.linkText(body, { ticker: "" });
+    }
   }
 
   /* ---------- QUIZ ENGINE ---------- */
@@ -380,9 +396,9 @@
     views.analyze.innerHTML = `
       <p class="eyebrow">Live practice</p>
       <h1 class="h1">Analyze a real stock.</h1>
-      <p class="lede">Enter any ticker. Instead of a summary, you'll get a teaching breakdown — why a stock like this moves, the bull and bear cases, what to check on the chart and in the financials, and the terms defined as they come up.</p>
+      <p class="lede">Enter any ticker. You'll get an interactive chart — switch timeframes, zoom, hover for OHLC, toggle indicators — and a teaching breakdown where every term is clickable: tap one to see it defined, drawn on the chart where it applies, and linked to the lesson that teaches it.</p>
 
-      <div class="disclaimer"><strong>Educational only.</strong> This is not investment advice and has no live market data — it teaches a framework for thinking. AI output can be wrong or dated; verify every figure, headline, and price with a real source before acting on anything.</div>
+      <div class="disclaimer"><strong>Educational only.</strong> Not investment advice. AI output can be wrong or dated and chart prices are illustrative sample data until a live market-data key is connected — verify every figure and price with a real source before acting on anything.</div>
 
       <div class="chips" id="chips">
         ${["AAPL","NVDA","MSFT","AMZN","GOOGL","TSLA"].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join("")}
@@ -408,21 +424,42 @@
       out.innerHTML = `<div class="an-error">Enter a valid ticker symbol — letters and numbers only, like <code>AAPL</code> or <code>MSFT</code>.</div>`;
       return;
     }
-    out.innerHTML = `<div class="an-loading"><span class="spinner"></span> &nbsp;ANALYZING ${esc(ticker)} — BUILDING TEACHING BREAKDOWN…</div>`;
+    out.innerHTML = `<div class="an-loading"><span class="spinner"></span> &nbsp;LOADING ${esc(ticker)} — CHART + TEACHING BREAKDOWN…</div>`;
+    let data = null, aiError = null;
     try {
       const res = await fetch("/api/analyze", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ticker })
       });
-      const data = await res.json();
-      if (!res.ok) {
-        out.innerHTML = `<div class="an-error">${esc(data.error || "The analysis service had a problem.")}${data.detail ? `<br><span class="muted mono" style="font-size:11px">${esc(data.detail)}</span>` : ""}</div>`;
-        return;
-      }
+      data = await res.json().catch(() => null);
+      if (!res.ok) { aiError = (data && data.error) || "The AI breakdown service had a problem."; data = null; }
+    } catch (err) {
+      aiError = "Couldn't reach the AI breakdown service. The chart and interactive terms still work; the written breakdown needs the deployed /api/analyze function.";
+    }
+    if (data) {
       state.analyses += 1; save(); renderTape();
       renderAnalysis(out, data);
-    } catch (err) {
-      out.innerHTML = `<div class="an-error">Couldn't reach the analysis service. If you're running this locally, the <code>/api/analyze</code> function only runs on the deployed site (or via <code>vercel dev</code>).</div>`;
+    } else {
+      // Chart-only mode: the chart + interactive learning work without the AI key.
+      renderChartOnly(out, ticker, aiError);
+    }
+  }
+
+  // Renders just the interactive chart (no AI text) — used before a Groq key is set.
+  function renderChartOnly(out, ticker, note) {
+    out.innerHTML = `
+      <div class="analysis show">
+        <div class="an-head"><span class="an-ticker">${esc(ticker)}</span><span class="an-company">Interactive chart</span></div>
+        <div class="chart-card">
+          <div class="oo-chart" id="ooChart"></div>
+          <p class="chart-note muted">Hover any candle for OHLC + volume. Toggle indicators above.</p>
+        </div>
+        ${note ? `<div class="disclaimer"><strong>AI breakdown not available yet.</strong> ${esc(note)} Set <code>GROQ_API_KEY</code> in your Vercel project to enable the written analysis. The chart, indicators, and dictionary all work without it.</div>` : ""}
+      </div>`;
+    const mount = document.getElementById("ooChart");
+    if (mount && window.OOChart) {
+      try { if (currentChart && currentChart._disposeCharts) currentChart._disposeCharts(); } catch (e) {}
+      currentChart = new window.OOChart(mount, ticker);
     }
   }
 
@@ -436,9 +473,19 @@
           <span class="an-company">${esc(d.company || "")}</span>
           ${d.sector ? `<span class="an-sector">${esc(d.sector)}</span>` : ""}
         </div>
+
+        <div class="chart-card">
+          <div class="oo-chart" id="ooChart"></div>
+          <p class="chart-note muted">Hover any candle for OHLC + volume. Toggle indicators above. Click an <span class="term-chip-demo">underlined term</span> below to see it defined — and, where it applies, drawn on this chart.</p>
+        </div>
+
         <div class="an-grid">
           <div class="an-block full"><h3>Overview</h3><p>${esc(d.overview || "")}</p></div>
           <div class="an-block full"><h3>Why a stock like this moves</h3><p>${esc(d.whyMoving || "")}</p></div>
+          ${d.news ? `<div class="an-block"><h3>Reading the news</h3><p>${esc(d.news)}</p></div>` : ""}
+          ${d.earnings ? `<div class="an-block"><h3>Earnings to watch</h3><p>${esc(d.earnings)}</p></div>` : ""}
+          ${d.analystActivity ? `<div class="an-block"><h3>Analyst activity</h3><p>${esc(d.analystActivity)}</p></div>` : ""}
+          ${d.insiderActivity ? `<div class="an-block"><h3>Insider &amp; institutional</h3><p>${esc(d.insiderActivity)}</p></div>` : ""}
           <div class="an-block"><h3>Bullish catalysts</h3>${list(d.bullCatalysts, "bull")}</div>
           <div class="an-block"><h3>Bearish catalysts</h3>${list(d.bearCatalysts, "bear")}</div>
           <div class="an-block"><h3>Technical lens</h3><p>${esc(d.technical || "")}</p></div>
@@ -456,8 +503,101 @@
           <div class="an-block full"><h3>How to think about it</h3><p>${esc(d.conclusion || "")}</p></div>
           ${terms ? `<div class="an-block full"><h3>Terms defined</h3><div class="terms-list">${terms}</div></div>` : ""}
         </div>
-        <div class="disclaimer" style="margin-top:20px"><strong>Reminder:</strong> a teaching framework, not advice. Verify all current data independently before making any decision.</div>
+        <div class="disclaimer" style="margin-top:20px"><strong>Reminder:</strong> a teaching framework, not advice. Verify all current data independently before making any decision. Chart prices are illustrative sample data unless a live market-data key is connected.</div>
       </div>`;
+
+    // mount the interactive chart
+    const mount = document.getElementById("ooChart");
+    if (mount && window.OOChart) {
+      try { if (currentChart && currentChart._disposeCharts) currentChart._disposeCharts(); } catch (e) {}
+      currentChart = new window.OOChart(mount, d.ticker || "STOCK");
+    }
+    // make the breakdown text interactive (define-on-click, link to chart + lessons)
+    if (window.OOTerms) {
+      const grid = out.querySelector(".an-grid");
+      if (grid) window.OOTerms.linkText(grid, { ticker: d.ticker || "" });
+    }
+  }
+
+  /* ---------- DICTIONARY ---------- */
+  function renderDictionary() {
+    renderTape();
+    const DICT = (window.DICTIONARY || []).slice().sort((a, b) => a.term.localeCompare(b.term));
+    const vocabCount = Object.keys(state.vocab || {}).length;
+    views.dictionary.innerHTML = `
+      <p class="eyebrow">Reference</p>
+      <h1 class="h1">Stock vocabulary dictionary.</h1>
+      <p class="lede">Every term in the course and the analyzer, defined plainly — with why it matters, an example, related ideas, and a link to the lesson that teaches it. ${DICT.length} terms.</p>
+
+      <div class="dict-stats">
+        <span class="dict-stat"><b>${DICT.length}</b> terms</span>
+        <span class="dict-stat"><b>${vocabCount}</b> in your vocabulary</span>
+      </div>
+
+      <div class="dict-controls">
+        <input class="dict-search" id="dictSearch" placeholder="Search terms — e.g. RSI, support, P/E…" autocomplete="off" spellcheck="false">
+        <div class="dict-filters" id="dictFilters">
+          <button class="dchip on" data-f="all">All</button>
+          <button class="dchip" data-f="mine">My vocab</button>
+          <button class="dchip" data-d="1">Beginner</button>
+          <button class="dchip" data-d="2">Intermediate</button>
+          <button class="dchip" data-d="3">Advanced</button>
+        </div>
+      </div>
+      <div class="dict-list" id="dictList"></div>
+    `;
+    const DIFF = { 1: "Beginner", 2: "Intermediate", 3: "Advanced" };
+    const LN = { l1: "Fundamentals", l2: "Reading Charts", l3: "Technical Analysis", l4: "Fundamental Analysis", l5: "Market Psychology", l6: "Advanced Trading" };
+    let q = "", diff = null, mine = false;
+
+    function card(e) {
+      const isNew = e.lesson && !state.completed[e.lesson];
+      const inVocab = !!(state.vocab && state.vocab[e.term]);
+      return `<div class="dict-card" data-term="${esc(e.term).replace(/"/g, "&quot;")}">
+        <div class="dict-card-head">
+          <span class="dict-term">${esc(e.term)}</span>
+          <span class="dict-diff d${e.diff}">${DIFF[e.diff]}</span>
+          ${inVocab ? `<span class="dict-tag-mine">★ in vocab</span>` : ""}
+          ${isNew ? `<span class="dict-tag-new">new</span>` : ""}
+        </div>
+        <div class="dict-def">${esc(e.def)}</div>
+        <div class="dict-why"><span class="dict-lbl">Why</span> ${esc(e.why)}</div>
+        <div class="dict-meta">
+          <button class="dict-lesson" data-lesson="${e.lesson}">Lesson: ${esc(LN[e.lesson] || "course")} →</button>
+          ${e.chart ? `<span class="dict-chartable">◧ chartable</span>` : ""}
+        </div>
+      </div>`;
+    }
+    function apply() {
+      const ql = q.toLowerCase();
+      const rows = DICT.filter(e => {
+        if (mine && !(state.vocab && state.vocab[e.term])) return false;
+        if (diff && e.diff !== diff) return false;
+        if (ql) {
+          const hay = (e.term + " " + (e.aliases || []).join(" ") + " " + e.def + " " + e.why).toLowerCase();
+          if (!hay.includes(ql)) return false;
+        }
+        return true;
+      });
+      const list = $("#dictList");
+      list.innerHTML = rows.length ? rows.map(card).join("") : `<div class="dict-empty">No terms match “${esc(q)}”.</div>`;
+      list.querySelectorAll(".dict-card").forEach(c => {
+        const term = c.dataset.term;
+        c.querySelector(".dict-def").addEventListener("click", () => window.OOTerms && window.OOTerms.openPanel(term, ""));
+        c.querySelector(".dict-term").addEventListener("click", () => window.OOTerms && window.OOTerms.openPanel(term, ""));
+      });
+      list.querySelectorAll(".dict-lesson").forEach(b => b.addEventListener("click", () => openLesson(b.dataset.lesson)));
+    }
+    $("#dictSearch").addEventListener("input", e => { q = e.target.value; apply(); });
+    $("#dictFilters").querySelectorAll(".dchip").forEach(b => b.addEventListener("click", () => {
+      $("#dictFilters").querySelectorAll(".dchip").forEach(x => x.classList.remove("on"));
+      b.classList.add("on");
+      if (b.dataset.f === "all") { diff = null; mine = false; }
+      else if (b.dataset.f === "mine") { diff = null; mine = true; }
+      else if (b.dataset.d) { diff = +b.dataset.d; mine = false; }
+      apply();
+    }));
+    apply();
   }
 
   /* ---------- init ---------- */

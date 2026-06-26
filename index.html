@@ -25,6 +25,7 @@
         <button class="nav-btn active" data-view="dashboard">Dashboard</button>
         <button class="nav-btn" data-view="curriculum">Curriculum</button>
         <button class="nav-btn" data-view="analyze">Analyze</button>
+        <button class="nav-btn" data-view="dictionary">Dictionary</button>
       </nav>
     </div>
   </header>
@@ -34,6 +35,7 @@
     <section class="view" id="view-curriculum" hidden></section>
     <section class="view" id="view-lesson" hidden></section>
     <section class="view" id="view-analyze" hidden></section>
+    <section class="view" id="view-dictionary" hidden></section>
   </main>
 
   <footer class="foot">
@@ -43,7 +45,11 @@
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="content.js"></script>
+  <script src="dictionary.js"></script>
+  <script src="chart.js"></script>
+  <script src="terms.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
